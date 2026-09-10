@@ -994,8 +994,8 @@ static inline int lumps_len(
 /* another helper functions, adds/Removes the lump,
 	code moved form build_req_from_req  */
 
-void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
-		unsigned int *new_buf_offs, unsigned int *orig_offs,
+int process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
+		unsigned int *new_buf_offs, size_t max_len, unsigned int *orig_offs,
 		struct dest_info *send_info, int flag)
 {
 	struct lump *t;
@@ -1022,12 +1022,26 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 		case COMP_NONE:                                               \
 			break;                                                    \
 		case COMP_SIGCOMP:                                            \
+			if (offset + COMP_PARAM_LEN + SIGCOMP_NAME_LEN            \
+				> max_len) {                                          \
+				LM_ERR("lump data exceed buffer (%zu/%zu)\n",         \
+					(size_t)(offset + COMP_PARAM_LEN +                \
+						SIGCOMP_NAME_LEN), max_len);                  \
+				return -1;                                            \
+			}                                                         \
 			memcpy(new_buf + offset, COMP_PARAM, COMP_PARAM_LEN);     \
 			offset += COMP_PARAM_LEN;                                 \
 			memcpy(new_buf + offset, SIGCOMP_NAME, SIGCOMP_NAME_LEN); \
 			offset += SIGCOMP_NAME_LEN;                               \
 			break;                                                    \
 		case COMP_SERGZ:                                              \
+			if (offset + COMP_PARAM_LEN + SERGZ_NAME_LEN              \
+				> max_len) {                                          \
+				LM_ERR("lump data exceed buffer (%zu/%zu)\n",         \
+						(size_t)(offset + COMP_PARAM_LEN +            \
+					SERGZ_NAME_LEN), max_len);                        \
+				return -1;                                            \
+			}                                                         \
 			memcpy(new_buf + offset, COMP_PARAM, COMP_PARAM_LEN);     \
 			offset += COMP_PARAM_LEN;                                 \
 			memcpy(new_buf + offset, SERGZ_NAME, SERGZ_NAME_LEN);     \
@@ -1043,12 +1057,26 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 		case COMP_NONE:                                               \
 			break;                                                    \
 		case COMP_SIGCOMP:                                            \
+			if (offset + COMP_PARAM_LEN + SIGCOMP_NAME_LEN            \
+				> max_len) {                                          \
+				LM_ERR("lump data exceed buffer (%zu/%zu)\n",         \
+					(size_t)(offset + COMP_PARAM_LEN +                \
+						SIGCOMP_NAME_LEN), max_len);                  \
+					return -1;                                        \
+			}                                                         \
 			memcpy(new_buf + offset, COMP_PARAM, COMP_PARAM_LEN);     \
 			offset += COMP_PARAM_LEN;                                 \
 			memcpy(new_buf + offset, SIGCOMP_NAME, SIGCOMP_NAME_LEN); \
 			offset += SIGCOMP_NAME_LEN;                               \
 			break;                                                    \
 		case COMP_SERGZ:                                              \
+			if (offset + COMP_PARAM_LEN + SERGZ_NAME_LEN              \
+				> max_len) {                                          \
+				LM_ERR("lump data exceed buffer (%zu/%zu)\n",         \
+					(size_t)(offset + COMP_PARAM_LEN +                \
+						SERGZ_NAME_LEN), max_len);                    \
+				return -1;                                            \
+			}                                                         \
 			memcpy(new_buf + offset, COMP_PARAM, COMP_PARAM_LEN);     \
 			offset += COMP_PARAM_LEN;                                 \
 			memcpy(new_buf + offset, SERGZ_NAME, SERGZ_NAME_LEN);     \
@@ -1067,13 +1095,28 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 		case SUBST_RCV_IP:                                                     \
 			if(msg->rcv.bind_address && STR_WITHVAL(recv_address_str)) {       \
 				if(recv_af == AF_INET6) {                                      \
+					if (offset + 1 > max_len) {                                \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + 1), max_len);                    \
+						return -1;                                             \
+					}                                                          \
 					new_buf[offset] = '[';                                     \
 					offset++;                                                  \
+				}                                                              \
+				if (offset + recv_address_str->len > max_len) {                \
+					LM_ERR("lump data exceed buffer (%zu/%zu)\n",              \
+					(size_t)(offset + recv_address_str->len), max_len);        \
+					return -1;                                                 \
 				}                                                              \
 				memcpy(new_buf + offset, recv_address_str->s,                  \
 						recv_address_str->len);                                \
 				offset += recv_address_str->len;                               \
 				if(recv_af == AF_INET6) {                                      \
+					if (offset + 1 > max_len) {                                \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + 1), max_len);                    \
+						return -1;                                             \
+					}                                                          \
 					new_buf[offset] = ']';                                     \
 					offset++;                                                  \
 				}                                                              \
@@ -1084,6 +1127,11 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 			break;                                                             \
 		case SUBST_RCV_PORT:                                                   \
 			if(STR_WITHVAL(recv_port_str)) {                                   \
+				if (offset + recv_port_str->len > max_len) {                   \
+					LM_ERR("lump data exceed buffer (%zu/%zu)\n",              \
+						(size_t)(offset + recv_port_str->len), max_len);       \
+					return -1;                                                 \
+				}                                                              \
 				memcpy(new_buf + offset, recv_port_str->s,                     \
 						recv_port_str->len);                                   \
 				offset += recv_port_str->len;                                  \
@@ -1099,8 +1147,18 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 						&& (memchr(recv_address_str->s, ':',                   \
 									recv_address_str->len)                     \
 								!= NULL)) {                                    \
+					if (offset + 1 > max_len) {                                \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + 1), max_len);                    \
+						return -1;                                             \
+					}                                                          \
 					new_buf[offset] = '[';                                     \
 					offset++;                                                  \
+				}                                                              \
+				if (offset + recv_address_str->len > max_len) {                \
+					LM_ERR("lump data exceed buffer (%zu/%zu)\n",              \
+						(size_t)(offset + recv_address_str->len), max_len);    \
+					return -1;                                                 \
 				}                                                              \
 				memcpy(new_buf + offset, recv_address_str->s,                  \
 						recv_address_str->len);                                \
@@ -1109,13 +1167,28 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 						&& (memchr(recv_address_str->s, ':',                   \
 									recv_address_str->len)                     \
 								!= NULL)) {                                    \
+					if (offset + 1 > max_len) {                                \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + 1), max_len);                    \
+						return -1;                                             \
+					}                                                          \
 					new_buf[offset] = ']';                                     \
 					offset++;                                                  \
 				}                                                              \
 				/* :port */                                                    \
 				if(recv_port_no != SIP_PORT && STR_WITHVAL(recv_port_str)) {   \
+					if (offset + 1 > max_len) {                                \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + 1), max_len);                    \
+						return -1;                                             \
+					}                                                          \
 					new_buf[offset] = ':';                                     \
 					offset++;                                                  \
+					if (offset + recv_port_str->len > max_len) {               \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + recv_port_str->len), max_len);   \
+						return -1;                                             \
+					}                                                          \
 					memcpy(new_buf + offset, recv_port_str->s,                 \
 							recv_port_str->len);                               \
 					offset += recv_port_str->len;                              \
@@ -1125,6 +1198,12 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 					case PROTO_UDP:                                            \
 						break; /* nothing to do, udp is default*/              \
 					case PROTO_TCP:                                            \
+						if (offset + TRANSPORT_PARAM_LEN + 3 > max_len) {      \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								(size_t)(offset + TRANSPORT_PARAM_LEN + 3),    \
+									max_len);                                  \
+							return -1;                                         \
+						}                                                      \
 						memcpy(new_buf + offset, TRANSPORT_PARAM,              \
 								TRANSPORT_PARAM_LEN);                          \
 						offset += TRANSPORT_PARAM_LEN;                         \
@@ -1137,6 +1216,12 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 						}                                                      \
 						break;                                                 \
 					case PROTO_TLS:                                            \
+						if (offset + TRANSPORT_PARAM_LEN + 3 > max_len) {      \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								(size_t)(offset + TRANSPORT_PARAM_LEN + 3),    \
+									max_len);                                  \
+							return -1;                                         \
+						}                                                      \
 						memcpy(new_buf + offset, TRANSPORT_PARAM,              \
 								TRANSPORT_PARAM_LEN);                          \
 						offset += TRANSPORT_PARAM_LEN;                         \
@@ -1151,6 +1236,12 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 						break;                                                 \
 					case PROTO_WS:                                             \
 					case PROTO_WSS:                                            \
+						if (offset + TRANSPORT_PARAM_LEN + 2 > max_len) {      \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								(size_t)(offset + TRANSPORT_PARAM_LEN + 2),    \
+									max_len);                                  \
+							return -1;                                         \
+						}                                                      \
 						memcpy(new_buf + offset, TRANSPORT_PARAM,              \
 								TRANSPORT_PARAM_LEN);                          \
 						offset += TRANSPORT_PARAM_LEN;                         \
@@ -1158,6 +1249,12 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 						offset += 2;                                           \
 						break;                                                 \
 					case PROTO_SCTP:                                           \
+						if (offset + TRANSPORT_PARAM_LEN + 4 > max_len) {      \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								(size_t)(offset + TRANSPORT_PARAM_LEN + 4),    \
+									max_len);                                  \
+							return -1;                                         \
+						}                                                      \
 						memcpy(new_buf + offset, TRANSPORT_PARAM,              \
 								TRANSPORT_PARAM_LEN);                          \
 						offset += TRANSPORT_PARAM_LEN;                         \
@@ -1170,6 +1267,14 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 				}                                                              \
 				if((subst_l)->u.subst == SUBST_RCV_ALL_EX                      \
 						&& msg->rcv.bind_address->sockname.len > 0) {          \
+					if (offset + SOCKNAME_PARAM_LEN + msg->                    \
+							rcv.bind_address->sockname.len > max_len) {        \
+								LM_ERR("lump data exceed buffer (%zu/%zu)\n",  \
+									(size_t)(offset + SOCKNAME_PARAM_LEN +     \
+										msg->rcv.bind_address->sockname.len),  \
+											max_len);                          \
+						return -1;                                             \
+					}                                                          \
 					memcpy(new_buf + offset, SOCKNAME_PARAM,                   \
 							SOCKNAME_PARAM_LEN);                               \
 					offset += SOCKNAME_PARAM_LEN;                              \
@@ -1187,6 +1292,13 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 		case SUBST_RCV_SOCKNAME:                                               \
 			if(msg->rcv.bind_address                                           \
 					&& msg->rcv.bind_address->sockname.len > 0) {              \
+				if (offset + SOCKNAME_PARAM_LEN + msg->                        \
+						rcv.bind_address->sockname.len > max_len) {            \
+					LM_ERR("lump data exceed buffer (%zu/%zu)\n",              \
+						(size_t)(offset + SOCKNAME_PARAM_LEN + msg->           \
+							rcv.bind_address->sockname.len), max_len);         \
+					return -1;                                                 \
+				}                                                              \
 				memcpy(new_buf + offset, SOCKNAME_PARAM, SOCKNAME_PARAM_LEN);  \
 				offset += SOCKNAME_PARAM_LEN;                                  \
 				memcpy(new_buf + offset, msg->rcv.bind_address->sockname.s,    \
@@ -1197,13 +1309,28 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 		case SUBST_SND_IP:                                                     \
 			if(send_sock) {                                                    \
 				if((send_af == AF_INET6) && (send_address_str->s[0] != '[')) { \
+					if (offset + 1 > max_len) {                                \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + 1), max_len);                    \
+						return -1;                                             \
+					}                                                          \
 					new_buf[offset] = '[';                                     \
 					offset++;                                                  \
+				}                                                              \
+				if (offset + send_address_str->len > max_len) {                \
+					LM_ERR("lump data exceed buffer (%zu/%zu)\n",              \
+						(size_t)(offset + send_address_str->len), max_len);    \
+					return -1;                                                 \
 				}                                                              \
 				memcpy(new_buf + offset, send_address_str->s,                  \
 						send_address_str->len);                                \
 				offset += send_address_str->len;                               \
 				if((send_af == AF_INET6) && (send_address_str->s[0] != '[')) { \
+					if (offset + 1 > max_len) {                                \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + 1), max_len);                    \
+						return -1;                                             \
+					}                                                          \
 					new_buf[offset] = ']';                                     \
 					offset++;                                                  \
 				}                                                              \
@@ -1213,6 +1340,11 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 			break;                                                             \
 		case SUBST_SND_PORT:                                                   \
 			if(STR_WITHVAL(send_port_str)) {                                   \
+				if (offset + send_port_str->len > max_len) {                   \
+					LM_ERR("lump data exceed buffer (%zu/%zu)\n",              \
+						(size_t)(offset + send_port_str->len), max_len);       \
+					return -1;                                                 \
+				}                                                              \
 				memcpy(new_buf + offset, send_port_str->s,                     \
 						send_port_str->len);                                   \
 				offset += send_port_str->len;                                  \
@@ -1228,8 +1360,18 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 						&& (memchr(send_address_str->s, ':',                   \
 									send_address_str->len)                     \
 								!= NULL)) {                                    \
+					if (offset + 1 > max_len) {                                \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + 1), max_len);                    \
+						return -1;                                             \
+					}                                                          \
 					new_buf[offset] = '[';                                     \
 					offset++;                                                  \
+				}                                                              \
+				if (offset + send_address_str->len > max_len) {                \
+					LM_ERR("lump data exceed buffer (%zu/%zu)\n",              \
+						(size_t)(offset + send_address_str->len), max_len);    \
+							return -1;                                         \
 				}                                                              \
 				memcpy(new_buf + offset, send_address_str->s,                  \
 						send_address_str->len);                                \
@@ -1238,13 +1380,28 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 						&& (memchr(send_address_str->s, ':',                   \
 									send_address_str->len)                     \
 								!= NULL)) {                                    \
+					if (offset + 1 > max_len) {                                \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + 1), max_len);                    \
+						return -1;                                             \
+					}                                                          \
 					new_buf[offset] = ']';                                     \
 					offset++;                                                  \
 				}                                                              \
 				/* :port */                                                    \
 				if(STR_WITHVAL(send_port_str)) {                               \
+					if (offset + 1 > max_len) {                                \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + 1), max_len);                    \
+						return -1;                                             \
+					}                                                          \
 					new_buf[offset] = ':';                                     \
 					offset++;                                                  \
+					if (offset + send_port_str->len > max_len) {               \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + send_port_str->len), max_len);   \
+						return -1;                                             \
+					}                                                          \
 					memcpy(new_buf + offset, send_port_str->s,                 \
 							send_port_str->len);                               \
 					offset += send_port_str->len;                              \
@@ -1254,6 +1411,12 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 					case PROTO_UDP:                                            \
 						break; /* nothing to do, udp is default*/              \
 					case PROTO_TCP:                                            \
+						if (offset + TRANSPORT_PARAM_LEN + 3 > max_len) {     \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								(size_t)(offset + TRANSPORT_PARAM_LEN + 3),    \
+								 max_len);                                     \
+							return -1;                                         \
+						}                                                      \
 						memcpy(new_buf + offset, TRANSPORT_PARAM,              \
 								TRANSPORT_PARAM_LEN);                          \
 						offset += TRANSPORT_PARAM_LEN;                         \
@@ -1266,6 +1429,12 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 						}                                                      \
 						break;                                                 \
 					case PROTO_TLS:                                            \
+						if (offset + TRANSPORT_PARAM_LEN + 3 > max_len) {      \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								(size_t)(offset + TRANSPORT_PARAM_LEN + 3),    \
+								max_len);                                      \
+							return -1;                                         \
+						}                                                      \
 						memcpy(new_buf + offset, TRANSPORT_PARAM,              \
 								TRANSPORT_PARAM_LEN);                          \
 						offset += TRANSPORT_PARAM_LEN;                         \
@@ -1280,6 +1449,12 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 						break;                                                 \
 					case PROTO_WS:                                             \
 					case PROTO_WSS:                                            \
+						if (offset + TRANSPORT_PARAM_LEN + 2 > max_len) {      \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								(size_t)(offset + TRANSPORT_PARAM_LEN + 2),    \
+								 max_len);                                     \
+							return -1;                                         \
+						}                                                      \
 						memcpy(new_buf + offset, TRANSPORT_PARAM,              \
 								TRANSPORT_PARAM_LEN);                          \
 						offset += TRANSPORT_PARAM_LEN;                         \
@@ -1287,6 +1462,12 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 						offset += 2;                                           \
 						break;                                                 \
 					case PROTO_SCTP:                                           \
+						if (offset + TRANSPORT_PARAM_LEN + 4 > max_len) {      \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								(size_t)(offset + TRANSPORT_PARAM_LEN + 4),    \
+									max_len);                                  \
+							return -1;                                         \
+						}                                                      \
 						memcpy(new_buf + offset, TRANSPORT_PARAM,              \
 								TRANSPORT_PARAM_LEN);                          \
 						offset += TRANSPORT_PARAM_LEN;                         \
@@ -1298,6 +1479,13 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 				}                                                              \
 				if((subst_l)->u.subst == SUBST_SND_ALL_EX                      \
 						&& send_sock->sockname.len > 0) {                      \
+					if (offset + SOCKNAME_PARAM_LEN + send_sock-> sockname.len \
+						> max_len) {                                           \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								(size_t)(offset + SOCKNAME_PARAM_LEN +         \
+									send_sock->sockname.len), max_len);        \
+						return -1;                                             \
+					}                                                          \
 					memcpy(new_buf + offset, SOCKNAME_PARAM,                   \
 							SOCKNAME_PARAM_LEN);                               \
 					offset += SOCKNAME_PARAM_LEN;                              \
@@ -1312,6 +1500,13 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 			break;                                                             \
 		case SUBST_SND_SOCKNAME:                                               \
 			if(send_sock && send_sock->sockname.len > 0) {                     \
+				if (offset + SOCKNAME_PARAM_LEN + send_sock->sockname.len      \
+					> max_len) {                                               \
+						LM_ERR("lump data exceed buffer (%zu/%zu)\n",          \
+							(size_t)(offset + SOCKNAME_PARAM_LEN +             \
+								 send_sock->sockname.len), max_len);           \
+					return -1;                                                 \
+				}                                                              \
 				memcpy(new_buf + offset, SOCKNAME_PARAM, SOCKNAME_PARAM_LEN);  \
 				offset += SOCKNAME_PARAM_LEN;                                  \
 				memcpy(new_buf + offset, send_sock->sockname.s,                \
@@ -1324,14 +1519,29 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 				switch(msg->rcv.bind_address->proto) {                         \
 					case PROTO_NONE:                                           \
 					case PROTO_UDP:                                            \
+						if (offset + 3 > max_len) {                            \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								(size_t)(offset + 3), max_len);                \
+							return -1;                                         \
+						}                                                      \
 						memcpy(new_buf + offset, "udp", 3);                    \
 						offset += 3;                                           \
 						break;                                                 \
 					case PROTO_TCP:                                            \
 						if(msg->rcv.proto == PROTO_WS) {                       \
+							if (offset + 2 > max_len) {                        \
+								LM_ERR("lump data exceed buffer (%zu/%zu)\n",  \
+									(size_t)(offset + 2), max_len);            \
+							return -1;                                         \
+							}                                                  \
 							memcpy(new_buf + offset, "ws", 2);                 \
 							offset += 2;                                       \
 						} else {                                               \
+							if (offset + 3 > max_len) {                        \
+								LM_ERR("lump data exceed buffer (%zu/%zu)\n",  \
+									(size_t)(offset + 3), max_len);            \
+								return -1;                                     \
+							}                                                  \
 							memcpy(new_buf + offset, "tcp", 3);                \
 							offset += 3;                                       \
 						}                                                      \
@@ -1339,14 +1549,29 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 					case PROTO_TLS:                                            \
 						if(msg->rcv.proto == PROTO_WS                          \
 								|| msg->rcv.proto == PROTO_WSS) {              \
+							if (offset + 2 > max_len) {                        \
+								LM_ERR("lump data exceed buffer (%zu/%zu)\n",  \
+									(size_t)(offset + 2), max_len);            \
+								return -1;                                     \
+							}                                                  \
 							memcpy(new_buf + offset, "ws", 2);                 \
 							offset += 2;                                       \
 						} else {                                               \
+							if (offset + 3 > max_len) {                        \
+								LM_ERR("lump data exceed buffer (%zu/%zu)\n",  \
+									(size_t)(offset + 3), max_len);            \
+								return -1;                                     \
+							}                                                  \
 							memcpy(new_buf + offset, "tls", 3);                \
 							offset += 3;                                       \
 						}                                                      \
 						break;                                                 \
 					case PROTO_SCTP:                                           \
+						if (offset + 4 > max_len) {                            \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								(size_t)(offset + 4), max_len);                \
+							return -1;                                         \
+						}                                                      \
 						memcpy(new_buf + offset, "sctp", 4);                   \
 						offset += 4;                                           \
 						break;                                                 \
@@ -1363,14 +1588,29 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 				switch(send_sock->proto) {                                     \
 					case PROTO_NONE:                                           \
 					case PROTO_UDP:                                            \
+						if (offset + 3 > max_len) {                            \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								(size_t)(offset + 3), max_len);                \
+							return -1;                                         \
+						}                                                      \
 						memcpy(new_buf + offset, "udp", 3);                    \
 						offset += 3;                                           \
 						break;                                                 \
 					case PROTO_TCP:                                            \
 						if(send_info->proto == PROTO_WS) {                     \
+							if (offset + 2 > max_len) {                        \
+								LM_ERR("lump data exceed buffer (%zu/%zu)\n",  \
+									(size_t)(offset + 2), max_len);            \
+								return -1;                                     \
+							}                                                  \
 							memcpy(new_buf + offset, "ws", 2);                 \
 							offset += 2;                                       \
 						} else {                                               \
+							if (offset + 3 > max_len) {                        \
+								LM_ERR("lump data exceed buffer (%zu/%zu)\n",  \
+									(size_t)(offset + 3), max_len);            \
+								return -1;                                     \
+							}                                                  \
 							memcpy(new_buf + offset, "tcp", 3);                \
 							offset += 3;                                       \
 						}                                                      \
@@ -1378,14 +1618,29 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 					case PROTO_TLS:                                            \
 						if(send_info->proto == PROTO_WS                        \
 								|| send_info->proto == PROTO_WSS) {            \
+							if (offset + 2 > max_len) {                        \
+								LM_ERR("lump data exceed buffer (%zu/%zu)\n",  \
+									(size_t)(offset + 2), max_len);            \
+								return -1;                                     \
+							}                                                  \
 							memcpy(new_buf + offset, "ws", 2);                 \
 							offset += 2;                                       \
 						} else {                                               \
+							if (offset + 3 > max_len) {                        \
+								LM_ERR("lump data exceed buffer (%zu/%zu)\n",  \
+									(size_t)(offset + 3), max_len);            \
+								return -1;                                     \
+							}                                                  \
 							memcpy(new_buf + offset, "tls", 3);                \
 							offset += 3;                                       \
 						}                                                      \
 						break;                                                 \
 					case PROTO_SCTP:                                           \
+						if (offset + 4 > max_len) {                            \
+							LM_ERR("lump data exceed buffer (%zu/%zu)\n",      \
+								   (size_t)(offset + 4), max_len);             \
+							return -1;                                         \
+						}                                                      \
 						memcpy(new_buf + offset, "sctp", 4);                   \
 						offset += 4;                                           \
 						break;                                                 \
@@ -1486,6 +1741,11 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 					switch(r->op) {
 						case LUMP_ADD:
 							/*just add it here*/
+							if (offset + r->len > max_len) {
+								LM_ERR("lump data exceed buffer (%zu/%zu)\n", 
+									(size_t)(offset + r->len), (size_t)max_len);
+								return -1;
+							}
 							memcpy(new_buf + offset, r->u.value, r->len);
 							offset += r->len;
 							break;
@@ -1507,6 +1767,11 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 				/* copy "main" part */
 				switch(t->op) {
 					case LUMP_ADD:
+						if (offset + t->len > max_len) {
+							LM_ERR("lump data exceed buffer(%zu/%zu)\n",
+								(size_t)(offset + t->len), max_len);
+							return -1;
+						}
 						memcpy(new_buf + offset, t->u.value, t->len);
 						offset += t->len;
 						break;
@@ -1525,6 +1790,11 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 					switch(r->op) {
 						case LUMP_ADD:
 							/*just add it here*/
+							if (offset + r->len > max_len) {
+								LM_ERR("lump data exceed buffer(%zu/%zu)\n",
+									(size_t)(offset + r->len), max_len);
+								return -1;
+							}
 							memcpy(new_buf + offset, r->u.value, r->len);
 							offset += r->len;
 							break;
@@ -1556,17 +1826,27 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 					break;
 				}
 				size = t->u.offset - s_offset;
-				if(size > 0 && (flag & FLAG_MSG_ALL)) {
+				if(size > 0 && flag == FLAG_MSG_ALL) {
+					if (offset + size > max_len) {
+						LM_ERR("lump data exceed buffer(%zu/%zu)\n",
+							(size_t)(offset + size), max_len);
+						return -1;
+					}
 					memcpy(new_buf + offset, orig + s_offset, size);
 					offset += size;
 					s_offset += size;
-				} else if(flag & FLAG_MSG_LUMPS_ONLY) {
+				} else if(flag == FLAG_MSG_LUMPS_ONLY) {
 					/* do not copy the whole message, jump to the lumps offs */
 					s_offset += size;
 				}
 
 				/* the LUMP_DELs are printed with "- " before them */
-				if(t->op == LUMP_DEL && (flag & FLAG_MSG_LUMPS_ONLY)) {
+				if(t->op == LUMP_DEL && flag == FLAG_MSG_LUMPS_ONLY) {
+					if (offset + 2 > max_len) {
+						LM_ERR("lump data exceed buffer(%zu/%zu)\n",
+							(size_t)(offset + 2), max_len);
+						return -1;
+					}
 					new_buf[offset++] = '-';
 					new_buf[offset++] = ' ';
 				}
@@ -1576,6 +1856,11 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 					switch(r->op) {
 						case LUMP_ADD:
 							/*just add it here*/
+							if (offset + r->len > max_len) {
+								LM_ERR("lump data exceed buffer(%zu/%zu)\n",
+									(size_t)(offset + r->len), max_len);
+								return -1;
+							}
 							memcpy(new_buf + offset, r->u.value, r->len);
 							offset += r->len;
 							break;
@@ -1595,14 +1880,24 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 				}
 			skip_nop_before:
 				/* process main (del only) */
-				if(t->op == LUMP_DEL && (flag & FLAG_MSG_ALL)) {
+				if(t->op == LUMP_DEL && flag == FLAG_MSG_ALL) {
 					/* skip len bytes from orig msg */
 					s_offset += t->len;
-				} else if(t->op == LUMP_DEL && (flag & FLAG_MSG_LUMPS_ONLY)) {
+				} else if(t->op == LUMP_DEL && flag == FLAG_MSG_LUMPS_ONLY) {
 					/* copy lump value and indent as necessarily */
+					if (offset + t->len > max_len) {
+						LM_ERR("lump data exceed buffer(%zu/%zu)\n",
+							(size_t)(offset + t->len), max_len);
+						return -1;
+					}
 					memcpy(new_buf + offset, orig + t->u.offset, t->len);
 					offset += t->len;
 					if(new_buf[offset - 1] != '\n') {
+						if (offset + 1 > max_len) {
+							LM_ERR("lump data exceed buffer(%zu/%zu)\n",
+							(size_t)(offset + 1), max_len);
+							return -1;
+						}
 						new_buf[offset] = '\n';
 						offset += 1;
 					}
@@ -1615,6 +1910,11 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 					switch(r->op) {
 						case LUMP_ADD:
 							/*just add it here*/
+							if (offset + r->len > max_len) {
+								LM_ERR("lump data exceed buffer(%zu/%zu)\n",
+									(size_t)(offset + r->len), max_len);
+								return -1;
+							}
 							memcpy(new_buf + offset, r->u.value, r->len);
 							offset += r->len;
 							break;
@@ -1642,11 +1942,17 @@ void process_lumps(struct sip_msg *msg, struct lump *lumps, char *new_buf,
 	*orig_offs = s_offset;
 
 	/* add '\0' to char* lump list to print it smoothly */
-	if(flag & FLAG_MSG_LUMPS_ONLY) {
+	if(flag == FLAG_MSG_LUMPS_ONLY) {
+		if (offset + 1 > max_len) {
+			LM_ERR("lump data exceed buffer(%zu/%zu)\n",
+				(size_t)(offset + 1), max_len);
+			return -1;
+		}
 		new_buf[offset] = '\0';
 	}
 #undef RCVCOMP_PARAM_ADD
 #undef SENDCOMP_PARAM_ADD
+return 0;
 }
 
 
@@ -2445,10 +2751,18 @@ after_update_via1:
 	}
 	new_buf[new_len] = 0;
 	/* copy msg adding/removing lumps */
-	process_lumps(msg, msg->add_rm, new_buf, &offset, &s_offset, send_info,
-			FLAG_MSG_ALL | ((mode & BUILD_DRYRUN) ? FLAG_MSG_DRYRUN : 0));
-	process_lumps(msg, msg->body_lumps, new_buf, &offset, &s_offset, send_info,
-			FLAG_MSG_ALL | ((mode & BUILD_DRYRUN) ? FLAG_MSG_DRYRUN : 0));
+
+		if(process_lumps(msg, msg->add_rm, new_buf, &offset, new_len + 1, &s_offset, send_info,
+			FLAG_MSG_ALL | ((mode & BUILD_DRYRUN) ? FLAG_MSG_DRYRUN : 0)) < 0) {
+		LM_ERR("failed to process add_rm lumps\n");
+		goto error00;
+	}
+
+	if(process_lumps(msg, msg->body_lumps, new_buf, &offset,new_len + 1, &s_offset, send_info,
+			FLAG_MSG_ALL | ((mode & BUILD_DRYRUN) ? FLAG_MSG_DRYRUN : 0)) < 0) {
+		LM_ERR("failed to process body lumps\n");
+		goto error00;
+	}
 	/* copy the rest of the message */
 	memcpy(new_buf + offset, buf + s_offset, len - s_offset);
 	new_buf[new_len] = 0;
@@ -2571,10 +2885,21 @@ char *generate_res_buf_from_sip_res(
 	new_buf[new_len] = 0; /* debug: print the message */
 	offset = s_offset = 0;
 	/* note: no send sock*/
-	process_lumps(msg, msg->add_rm, new_buf, &offset, &s_offset, 0,
-			FLAG_MSG_ALL | ((mode & BUILD_DRYRUN) ? FLAG_MSG_DRYRUN : 0));
-	process_lumps(msg, msg->body_lumps, new_buf, &offset, &s_offset, 0,
-			FLAG_MSG_ALL | ((mode & BUILD_DRYRUN) ? FLAG_MSG_DRYRUN : 0));
+
+	if (process_lumps(msg, msg->add_rm, new_buf, &offset, new_len + 1, &s_offset, 0,
+			FLAG_MSG_ALL) < 0) {
+		LM_ERR("failed to process add_rm lumps\n");
+		pkg_free(new_buf);
+		goto error;
+	}
+
+	if (process_lumps(msg, msg->body_lumps, new_buf, &offset, new_len + 1, &s_offset, 0,
+			FLAG_MSG_ALL) < 0) {
+		LM_ERR("failed to process body_lumps\n");
+		pkg_free(new_buf);
+		goto error;
+	}
+
 	/* copy the rest of the message */
 	memcpy(new_buf + offset, buf + s_offset, len - s_offset);
 	/* send it! */
@@ -3554,8 +3879,12 @@ char *build_only_headers(struct sip_msg *msg, int skip_first_line,
 	offset = 0;
 
 	/* copy message lumps */
-	process_lumps(msg, msg->add_rm, new_buf, &offset, &s_offset, send_info,
-			FLAG_MSG_ALL);
+	if (process_lumps(msg, msg->add_rm, new_buf, &offset, new_len +1, &s_offset, send_info,
+			FLAG_MSG_ALL) < 0) {
+		pkg_free(new_buf);
+		*error = -1;
+		return 0;
+	}
 	/* copy the rest of the message without body */
 	if(len > s_offset) {
 		memcpy(new_buf + offset, buf + s_offset, len - s_offset);
@@ -3603,8 +3932,12 @@ char *build_body(struct sip_msg *msg, unsigned int *returned_len, int *error,
 	offset = 0;
 
 	/* copy body lumps */
-	process_lumps(msg, msg->body_lumps, new_buf, &offset, &s_offset, send_info,
-			FLAG_MSG_ALL);
+	if (process_lumps(msg, msg->body_lumps, new_buf, &offset, new_len + 1, &s_offset, send_info,
+			FLAG_MSG_ALL) < 0) {
+		pkg_free(new_buf);
+		*error = -1;
+		return 0;
+	}
 	/* copy the rest of the message without body */
 	if(len > s_offset) {
 		memcpy(new_buf + offset, buf + s_offset, len - s_offset);
@@ -3662,11 +3995,21 @@ char *build_all(struct sip_msg *msg, int touch_clen, unsigned int *returned_len,
 	offset = s_offset = 0;
 
 	/* copy message lumps */
-	process_lumps(msg, msg->add_rm, new_buf, &offset, &s_offset, send_info,
-			FLAG_MSG_ALL);
+	if(process_lumps(msg, msg->add_rm, new_buf, &offset, new_len + 1, &s_offset, send_info,
+			FLAG_MSG_ALL) < 0) {
+		LM_ERR("failed to process add_rm lumps\n");
+		pkg_free(new_buf);
+		*error = -1;
+		return 0;
+	}
 	/* copy body lumps */
-	process_lumps(msg, msg->body_lumps, new_buf, &offset, &s_offset, send_info,
-			FLAG_MSG_ALL);
+	if(process_lumps(msg, msg->body_lumps, new_buf, &offset, new_len + 1, &s_offset, send_info,
+			FLAG_MSG_ALL) < 0) {
+		LM_ERR("failed to process body_lumps\n");
+		pkg_free(new_buf);
+		*error = -1;
+		return 0;
+	}
 	/* copy the rest of the message */
 	memcpy(new_buf + offset, buf + s_offset, len - s_offset);
 	offset += (len - s_offset);
